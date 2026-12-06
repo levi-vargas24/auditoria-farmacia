@@ -21,6 +21,9 @@ import (
 // Primero solicita las credenciales y despues dirige al usuario segun su rol.
 
 func main() {
+
+	cargarDatosPrueba()
+
 	lector := bufio.NewScanner(os.Stdin)
 
 	for {
@@ -67,26 +70,53 @@ func iniciarSesion(lector *bufio.Scanner) {
 	}
 	password := lector.Text()
 
-	usuario, valido := usuarios.Autenticar(username, password)
+	usuario, err := usuarios.Autenticar(username, password)
 
-	if !valido {
-		fmt.Println("\nCredenciales incorrectas.")
+	if err != nil {
+		fmt.Println("\nError de inicio de sesion:", err)
 		return
 	}
 
 	fmt.Println("\nAcceso autorizado.")
-	fmt.Println("Bienvenido:", usuario.Nombre)
+	fmt.Println("Bienvenido:", usuario.Nombre())
 
-	switch usuario.Rol {
+	// Creamos el perfil correspondiente al rol del usuario.
+	perfil, err := usuarios.NuevoPerfil(usuario)
+
+	if err != nil {
+		fmt.Println("Error al crear el perfil:", err)
+		return
+	}
+
+	// Mostramos los permisos utilizando la interfaz Perfil.
+	mostrarPermisos(perfil)
+
+	// Dirigimos al usuario segun su rol.
+	switch perfil.Rol() {
 	case "Administrador":
 		menuAdministrador(lector)
 
 	case "Auditor":
-		menuAuditor(lector)
+		menuAuditor(lector, usuario.Nombre())
 
 	default:
 		fmt.Println("El usuario no tiene un rol valido.")
 	}
+
+}
+
+// mostrarPermisos recibe cualquier estructura que implemente
+// la interfaz Perfil.
+// Esto permite utilizar el polimorfismo en nuestro sistema.
+func mostrarPermisos(perfil usuarios.Perfil) {
+
+	fmt.Println("\n========== PERMISOS DEL USUARIO ==========")
+
+	for _, permiso := range perfil.Permisos() {
+		fmt.Println("-", permiso)
+	}
+
+	fmt.Println("==========================================")
 }
 
 // Lee una opcion de la consola y la convierte a numero entero.
@@ -121,17 +151,17 @@ func menuAdministrador(lector *bufio.Scanner) {
 
 		switch opcion {
 		case 1:
-			usuarios.MostrarMensaje()
+			usuarios.MenuUsuarios(lector)
 		case 2:
-			farmacias.MostrarMensaje()
+			farmacias.MenuFarmacias(lector)
 		case 3:
-			catalogo.MostrarMensaje()
+			catalogo.MenuCatalogo(lector)
 		case 4:
-			asignaciones.MostrarMensaje()
+			asignaciones.MenuAsignaciones(lector)
 		case 5:
-			resultados.MostrarMensaje()
+			resultados.MenuHistorial(lector)
 		case 6:
-			reportes.MostrarMensaje()
+			reportes.MenuReportes(lector)
 		case 0:
 			fmt.Println("Cerrando sesion...")
 			return
@@ -142,7 +172,7 @@ func menuAdministrador(lector *bufio.Scanner) {
 }
 
 // Menu del auditor.
-func menuAuditor(lector *bufio.Scanner) {
+func menuAuditor(lector *bufio.Scanner, nombreAuditor string) {
 	for {
 		fmt.Println("\n========== MENU AUDITOR ==========")
 		fmt.Println("1. Realizar auditoria")
@@ -155,9 +185,9 @@ func menuAuditor(lector *bufio.Scanner) {
 
 		switch opcion {
 		case 1:
-			auditoria.MostrarMensaje()
+			auditoria.MenuAuditoria(lector, nombreAuditor)
 		case 2:
-			catalogo.MostrarMensaje()
+			catalogo.MenuConsultaCatalogo(lector)
 		case 0:
 			fmt.Println("Cerrando sesion...")
 			return
@@ -165,4 +195,85 @@ func menuAuditor(lector *bufio.Scanner) {
 			fmt.Println("Opcion no valida.")
 		}
 	}
+}
+
+// cargarDatosPrueba registra farmacias y productos
+// para facilitar las pruebas del sistema.
+func cargarDatosPrueba() {
+
+	fmt.Println("Cargando datos de prueba...")
+
+	// ==============================
+	// REGISTRO DE FARMACIAS
+	// ==============================
+
+	farmaciasPrueba := []struct {
+		nombre    string
+		direccion string
+		ciudad    string
+	}{
+		{"Farmacia Central", "Av. Amazonas y Naciones Unidas", "Quito"},
+		{"Farmacia Salud", "Av. 10 de Agosto y Colón", "Quito"},
+		{"Farmacia Vida", "Av. Maldonado y Ajaví", "Quito"},
+		{"Farmacia Bienestar", "Av. República y Diego de Almagro", "Quito"},
+		{"Farmacia Popular", "Av. Mariscal Sucre y La Magdalena", "Quito"},
+	}
+
+	for _, farmacia := range farmaciasPrueba {
+		_, err := farmacias.RegistrarFarmacia(
+			farmacia.nombre,
+			farmacia.direccion,
+			farmacia.ciudad,
+		)
+
+		if err != nil {
+			fmt.Println("Error al registrar farmacia:", err)
+		}
+	}
+
+	// ==============================
+	// REGISTRO DE PRODUCTOS
+	// ==============================
+
+	productosPrueba := []struct {
+		codigo    string
+		nombre    string
+		categoria string
+		precio    float64
+	}{
+		{"MED001", "Paracetamol 500mg", "Analgesicos", 2.50},
+		{"MED002", "Ibuprofeno 400mg", "Antiinflamatorios", 4.25},
+		{"MED003", "Loratadina 10mg", "Antialergicos", 3.75},
+		{"MED004", "Omeprazol 20mg", "Gastrointestinales", 5.50},
+		{"MED005", "Vitamina C 1g", "Vitaminas", 6.00},
+	}
+
+	for _, producto := range productosPrueba {
+		_, err := catalogo.RegistrarProducto(
+			producto.codigo,
+			producto.nombre,
+			producto.categoria,
+			producto.precio,
+		)
+
+		if err != nil {
+			fmt.Println("Error al registrar producto:", err)
+		}
+	}
+
+	// ==============================
+	// DESACTIVAR PRODUCTOS DE PRUEBA
+	// ==============================
+
+	productoInactivo1, err := catalogo.ObtenerProducto("MED004")
+	if err == nil {
+		productoInactivo1.Desactivar()
+	}
+
+	productoInactivo2, err := catalogo.ObtenerProducto("MED005")
+	if err == nil {
+		productoInactivo2.Desactivar()
+	}
+
+	fmt.Println("Datos de prueba cargados correctamente.")
 }
