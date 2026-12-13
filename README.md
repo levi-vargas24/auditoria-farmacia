@@ -154,35 +154,144 @@ La API valida los datos recibidos, los métodos HTTP y las operaciones solicitad
 
 ## 7. Servicios web disponibles
 
-La API utiliza `net/http` para ofrecer 13 endpoints que permiten interactuar con las funcionalidades principales del sistema.
+La API utiliza el paquete `net/http` para ofrecer 13 endpoints que permiten interactuar con las funcionalidades principales del sistema. Los servicios reciben solicitudes HTTP y utilizan `encoding/json` para procesar los datos y generar respuestas en formato JSON.
 
-| Método | Endpoint | Funcionalidad |
-|---|---|---|
-| GET | `/api/usuarios` | Consultar usuarios. |
-| POST | `/api/usuarios` | Registrar un usuario. |
-| GET | `/api/farmacias` | Consultar farmacias. |
-| POST | `/api/farmacias` | Registrar una farmacia. |
-| GET | `/api/productos` | Consultar productos. |
-| POST | `/api/productos` | Registrar un producto. |
-| GET | `/api/asignaciones/{idFarmacia}` | Consultar productos asignados a una farmacia. |
-| POST | `/api/asignaciones` | Asignar un producto a una farmacia. |
-| DELETE | `/api/asignaciones/{idFarmacia}/{codigo}` | Retirar una asignación. |
-| GET | `/api/auditorias` | Consultar el historial de auditorías. |
-| GET | `/api/auditorias/{id}` | Consultar una auditoría por identificador. |
-| POST | `/api/auditorias` | Registrar una auditoría. |
-| GET | `/api/reportes/resumen` | Consultar estadísticas generales. |
+### 7.1. Endpoints implementados
 
-Los servicios reciben y devuelven información en formato JSON cuando corresponde.
+| N.º | Método | Endpoint | Funcionalidad | Respuesta exitosa | Errores posibles |
+|---:|---|---|---|---|---|
+| 1 | GET | `/api/usuarios` | Consultar usuarios registrados. | 200 OK | 405 |
+| 2 | POST | `/api/usuarios` | Registrar un usuario. | 201 Created | 400, 405 |
+| 3 | GET | `/api/farmacias` | Consultar farmacias registradas. | 200 OK | 405 |
+| 4 | POST | `/api/farmacias` | Registrar una farmacia. | 201 Created | 400, 405 |
+| 5 | GET | `/api/productos` | Consultar productos del catálogo. | 200 OK | 405 |
+| 6 | POST | `/api/productos` | Registrar un producto. | 201 Created | 400, 405 |
+| 7 | GET | `/api/asignaciones/{idFarmacia}` | Consultar productos asignados a una farmacia. | 200 OK | 400, 404, 405 |
+| 8 | POST | `/api/asignaciones` | Asignar un producto a una farmacia. | 201 Created | 400, 405 |
+| 9 | DELETE | `/api/asignaciones/{idFarmacia}/{codigo}` | Retirar una asignación. | 200 OK | 400, 405 |
+| 10 | GET | `/api/auditorias` | Consultar el historial de auditorías. | 200 OK | 405 |
+| 11 | GET | `/api/auditorias/{id}` | Consultar una auditoría por identificador. | 200 OK | 400, 404, 405 |
+| 12 | POST | `/api/auditorias` | Registrar una auditoría. | 201 Created | 400, 405 |
+| 13 | GET | `/api/reportes/resumen` | Consultar estadísticas generales. | 200 OK | 405 |
 
-Se utilizan códigos HTTP para identificar el resultado de las operaciones, entre ellos:
+### 7.2. Códigos de respuesta HTTP
 
-- `200 OK`: solicitud procesada correctamente.
-- `201 Created`: registro creado correctamente.
-- `400 Bad Request`: datos inválidos o solicitud incorrecta.
-- `404 Not Found`: recurso inexistente.
-- `405 Method Not Allowed`: método HTTP no permitido.
-- `500 Internal Server Error`: error interno del servidor.
+Los servicios utilizan los siguientes códigos para identificar el resultado de las solicitudes:
 
+- **200 OK:** la operación se realizó correctamente.
+- **201 Created:** se creó un nuevo registro o se realizó una asignación.
+- **400 Bad Request:** los datos enviados son inválidos o la operación solicitada no puede realizarse.
+- **404 Not Found:** no se encontró el recurso solicitado.
+- **405 Method Not Allowed:** se utilizó un método HTTP no permitido para la ruta.
+
+Las respuestas de error generadas por los handlers utilizan un objeto JSON con el campo `error`. Las rutas también restringen los métodos HTTP permitidos.
+
+### 7.3. Ejemplos de solicitudes y respuestas JSON
+
+**Ejemplo 1. Registrar una farmacia (POST)**
+
+Endpoint: `/api/farmacias`
+
+Solicitud:
+
+```json
+{
+  "nombre": "Farmacia Central",
+  "direccion": "Av. Amazonas y Naciones Unidas",
+  "ciudad": "Quito"
+}
+```
+
+Respuesta exitosa (201 Created):
+
+```json
+{
+  "id": 6,
+  "nombre": "Farmacia Central",
+  "direccion": "Av. Amazonas y Naciones Unidas",
+  "ciudad": "Quito",
+  "activa": true
+}
+```
+
+El identificador es generado por el sistema y el valor mostrado es ilustrativo.
+
+**Ejemplo 2. Asignar un producto (POST)**
+
+Endpoint: `/api/asignaciones`
+
+Solicitud:
+
+```json
+{
+  "idFarmacia": 1,
+  "codigo": "MED001"
+}
+```
+
+Respuesta exitosa (201 Created):
+
+```json
+{
+  "mensaje": "Producto asignado correctamente."
+}
+```
+
+**Ejemplo 3. Registrar una auditoría (POST)**
+
+Endpoint: `/api/auditorias`
+
+Solicitud:
+
+```json
+{
+  "idFarmacia": 1,
+  "nombreAuditor": "auditor",
+  "respuestas": {
+    "MED001": true,
+    "MED002": false
+  }
+}
+```
+
+Respuesta exitosa (201 Created):
+
+```json
+{
+  "id": 1,
+  "idFarmacia": 1,
+  "nombreAuditor": "auditor",
+  "fecha": "2026-12-13 10:30:00",
+  "detalles": [
+    {
+      "codigo": "MED001",
+      "nombre": "Producto de ejemplo",
+      "encontrado": true
+    },
+    {
+      "codigo": "MED002",
+      "nombre": "Otro producto de ejemplo",
+      "encontrado": false
+    }
+  ]
+}
+```
+
+Los identificadores, fechas y nombres de productos dependen de los registros existentes. Los valores de este ejemplo son ilustrativos.
+
+### 7.4. Formato de los errores
+
+Cuando una solicitud no cumple las validaciones del servicio, la API devuelve una respuesta JSON con el mensaje correspondiente.
+
+Ejemplo de respuesta de error (400 Bad Request):
+
+```json
+{
+  "error": "Todos los campos son obligatorios."
+}
+```
+
+De esta manera, los clientes pueden identificar si una operación fue exitosa o si deben corregir los datos enviados.
 ## 8. Instalación y ejecución
 
 **Requisito:** tener Go instalado.
