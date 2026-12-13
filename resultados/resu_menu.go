@@ -8,7 +8,10 @@ import (
 )
 
 // MenuHistorial permite al administrador consultar las auditorias registradas.
-func MenuHistorial(lector *bufio.Scanner) {
+func MenuHistorial(
+	lector *bufio.Scanner,
+	repositorio *RepositorioResultados,
+) {
 	for {
 		fmt.Println("\n========== HISTORIAL DE AUDITORIAS ==========")
 		fmt.Println("1. Listar auditorias")
@@ -24,10 +27,10 @@ func MenuHistorial(lector *bufio.Scanner) {
 
 		switch opcion {
 		case "1":
-			mostrarHistorial()
+			mostrarHistorial(repositorio)
 
 		case "2":
-			consultarDetalleAuditoria(lector)
+			consultarDetalleAuditoria(lector, repositorio)
 
 		case "0":
 			return
@@ -39,8 +42,8 @@ func MenuHistorial(lector *bufio.Scanner) {
 }
 
 // mostrarHistorial presenta todas las auditorias registradas.
-func mostrarHistorial() {
-	auditorias := ListarAuditorias()
+func mostrarHistorial(repositorio *RepositorioResultados) {
+	auditorias := repositorio.ListarAuditorias()
 
 	if len(auditorias) == 0 {
 		fmt.Println("\nNo existen auditorias registradas.")
@@ -59,7 +62,10 @@ func mostrarHistorial() {
 }
 
 // consultarDetalleAuditoria permite consultar una auditoria por su ID.
-func consultarDetalleAuditoria(lector *bufio.Scanner) {
+func consultarDetalleAuditoria(
+	lector *bufio.Scanner,
+	repositorio *RepositorioResultados,
+) {
 	fmt.Print("\nIngrese el ID de la auditoria: ")
 
 	if !lector.Scan() {
@@ -73,7 +79,7 @@ func consultarDetalleAuditoria(lector *bufio.Scanner) {
 		return
 	}
 
-	auditoria, err := ObtenerAuditoria(id)
+	auditoria, err := repositorio.ObtenerAuditoria(id)
 
 	if err != nil {
 		fmt.Println("Error:", err)

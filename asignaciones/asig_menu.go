@@ -12,7 +12,12 @@ import (
 
 // MenuAsignaciones controla la interaccion por consola
 // del modulo de asignacion de productos.
-func MenuAsignaciones(lector *bufio.Scanner) {
+func MenuAsignaciones(
+	lector *bufio.Scanner,
+	repositorio *RepositorioAsignaciones,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioCatalogo *catalogo.RepositorioCatalogo,
+) {
 
 	for {
 		fmt.Println("\n========== ASIGNACION DE PRODUCTOS ==========")
@@ -36,13 +41,23 @@ func MenuAsignaciones(lector *bufio.Scanner) {
 
 		switch opcion {
 		case 1:
-			asignarProductoMenu(lector)
+			asignarProductoMenu(
+				lector,
+				repositorio,
+				repositorioFarmacias,
+				repositorioCatalogo,
+			)
 
 		case 2:
-			consultarAsignacionesMenu(lector)
+			consultarAsignacionesMenu(
+				lector,
+				repositorio,
+				repositorioFarmacias,
+				repositorioCatalogo,
+			)
 
 		case 3:
-			retirarProductoMenu(lector)
+			retirarProductoMenu(lector, repositorio)
 
 		case 0:
 			fmt.Println("Regresando al menu principal...")
@@ -54,14 +69,19 @@ func MenuAsignaciones(lector *bufio.Scanner) {
 	}
 }
 
-// asignarProductoMenu solicita una farmacia y un producto para relacionarlos.
-func asignarProductoMenu(lector *bufio.Scanner) {
+// asignarProductoMenu solicita una farmacia y un producto.
+func asignarProductoMenu(
+	lector *bufio.Scanner,
+	repositorio *RepositorioAsignaciones,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioCatalogo *catalogo.RepositorioCatalogo,
+) {
 
 	fmt.Println("\n========== ASIGNAR PRODUCTO ==========")
 
-	mostrarFarmaciasDisponibles()
+	mostrarFarmaciasDisponibles(repositorioFarmacias)
 	fmt.Println()
-	mostrarProductosDisponibles()
+	mostrarProductosDisponibles(repositorioCatalogo)
 
 	idFarmacia, correcto := solicitarIDAsignacion(lector)
 	if !correcto {
@@ -76,7 +96,7 @@ func asignarProductoMenu(lector *bufio.Scanner) {
 
 	codigo := strings.TrimSpace(lector.Text())
 
-	err := AsignarProducto(idFarmacia, codigo)
+	err := repositorio.Asignar(idFarmacia, codigo)
 
 	if err != nil {
 		fmt.Println("Error al realizar la asignacion:", err)
@@ -87,7 +107,12 @@ func asignarProductoMenu(lector *bufio.Scanner) {
 }
 
 // consultarAsignacionesMenu presenta los productos de una farmacia.
-func consultarAsignacionesMenu(lector *bufio.Scanner) {
+func consultarAsignacionesMenu(
+	lector *bufio.Scanner,
+	repositorio *RepositorioAsignaciones,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioCatalogo *catalogo.RepositorioCatalogo,
+) {
 
 	fmt.Println("\n========== CONSULTAR ASIGNACIONES ==========")
 
@@ -96,14 +121,14 @@ func consultarAsignacionesMenu(lector *bufio.Scanner) {
 		return
 	}
 
-	farmacia, err := farmacias.ObtenerFarmacia(idFarmacia)
+	farmacia, err := repositorioFarmacias.Obtener(idFarmacia)
 
 	if err != nil {
 		fmt.Println("Error:", err)
 		return
 	}
 
-	codigos, err := ObtenerCodigosAsignados(idFarmacia)
+	codigos, err := repositorio.ListarCodigos(idFarmacia)
 
 	if err != nil {
 		fmt.Println("Error:", err)
@@ -126,7 +151,7 @@ func consultarAsignacionesMenu(lector *bufio.Scanner) {
 
 	for _, codigo := range codigos {
 
-		producto, err := catalogo.ObtenerProducto(codigo)
+		producto, err := repositorioCatalogo.Obtener(codigo)
 
 		if err != nil {
 			fmt.Println("-", codigo, "(producto no disponible en el catalogo)")
@@ -148,8 +173,11 @@ func consultarAsignacionesMenu(lector *bufio.Scanner) {
 	}
 }
 
-// retirarProductoMenu elimina la relacion entre una farmacia y un producto.
-func retirarProductoMenu(lector *bufio.Scanner) {
+// retirarProductoMenu elimina la relacion entre farmacia y producto.
+func retirarProductoMenu(
+	lector *bufio.Scanner,
+	repositorio *RepositorioAsignaciones,
+) {
 
 	fmt.Println("\n========== RETIRAR PRODUCTO ==========")
 
@@ -166,7 +194,7 @@ func retirarProductoMenu(lector *bufio.Scanner) {
 
 	codigo := strings.TrimSpace(lector.Text())
 
-	err := RetirarProducto(idFarmacia, codigo)
+	err := repositorio.Retirar(idFarmacia, codigo)
 
 	if err != nil {
 		fmt.Println("Error al retirar el producto:", err)
@@ -177,11 +205,11 @@ func retirarProductoMenu(lector *bufio.Scanner) {
 }
 
 // mostrarFarmaciasDisponibles presenta las farmacias registradas.
-func mostrarFarmaciasDisponibles() {
+func mostrarFarmaciasDisponibles(repositorio *farmacias.RepositorioFarmacias) {
 
 	fmt.Println("\n========== FARMACIAS DISPONIBLES ==========")
 
-	lista := farmacias.ListarFarmacias()
+	lista := repositorio.Listar()
 
 	if len(lista) == 0 {
 		fmt.Println("No existen farmacias registradas.")
@@ -205,11 +233,11 @@ func mostrarFarmaciasDisponibles() {
 }
 
 // mostrarProductosDisponibles presenta los productos registrados.
-func mostrarProductosDisponibles() {
+func mostrarProductosDisponibles(repositorioCatalogo *catalogo.RepositorioCatalogo) {
 
 	fmt.Println("========== PRODUCTOS DEL CATALOGO ==========")
 
-	lista := catalogo.ListarProductos()
+	lista := repositorioCatalogo.Listar()
 
 	if len(lista) == 0 {
 		fmt.Println("No existen productos registrados.")

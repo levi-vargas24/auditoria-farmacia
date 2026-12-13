@@ -12,10 +12,14 @@ import (
 
 // ObtenerProductosEvaluables devuelve los productos activos
 // asignados a una farmacia.
-func ObtenerProductosEvaluables(idFarmacia int) ([]*catalogo.Producto, error) {
+func ObtenerProductosEvaluables(
+	idFarmacia int,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioAsignaciones *asignaciones.RepositorioAsignaciones,
+) ([]*catalogo.Producto, error) {
 
 	// Comprobamos que la farmacia exista.
-	farmacia, err := farmacias.ObtenerFarmacia(idFarmacia)
+	farmacia, err := repositorioFarmacias.Obtener(idFarmacia)
 	if err != nil {
 		return nil, err
 	}
@@ -26,7 +30,7 @@ func ObtenerProductosEvaluables(idFarmacia int) ([]*catalogo.Producto, error) {
 	}
 
 	// Obtenemos todos los productos asignados.
-	productosAsignados, err := asignaciones.ListarProductosAsignados(idFarmacia)
+	productosAsignados, err := repositorioAsignaciones.ListarProductos(idFarmacia)
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +61,9 @@ func RegistrarAuditoria(
 	idFarmacia int,
 	nombreAuditor string,
 	respuestas map[string]bool,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioAsignaciones *asignaciones.RepositorioAsignaciones,
+	repositorioResultados *resultados.RepositorioResultados,
 ) (*resultados.Auditoria, error) {
 
 	nombreAuditor = strings.TrimSpace(nombreAuditor)
@@ -66,7 +73,7 @@ func RegistrarAuditoria(
 	}
 
 	// Obtenemos la farmacia.
-	farmacia, err := farmacias.ObtenerFarmacia(idFarmacia)
+	farmacia, err := repositorioFarmacias.Obtener(idFarmacia)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +84,11 @@ func RegistrarAuditoria(
 	}
 
 	// Obtenemos los productos que deben evaluarse.
-	productos, err := ObtenerProductosEvaluables(idFarmacia)
+	productos, err := ObtenerProductosEvaluables(
+		idFarmacia,
+		repositorioFarmacias,
+		repositorioAsignaciones,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +122,7 @@ func RegistrarAuditoria(
 	}
 
 	// Registramos la auditoria completa en el historial.
-	nuevaAuditoria, err := resultados.RegistrarAuditoria(
+	nuevaAuditoria, err := repositorioResultados.RegistrarAuditoria(
 		farmacia.ID(),
 		farmacia.Nombre(),
 		nombreAuditor,

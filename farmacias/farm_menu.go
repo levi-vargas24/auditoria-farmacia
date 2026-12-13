@@ -9,7 +9,8 @@ import (
 
 // MenuFarmacias controla la interaccion por consola
 // del modulo de gestion de farmacias.
-func MenuFarmacias(lector *bufio.Scanner) {
+// Recibe el repositorio que almacena los registros.
+func MenuFarmacias(lector *bufio.Scanner, repositorio *RepositorioFarmacias) {
 
 	for {
 		fmt.Println("\n========== GESTION DE FARMACIAS ==========")
@@ -35,19 +36,19 @@ func MenuFarmacias(lector *bufio.Scanner) {
 
 		switch opcion {
 		case 1:
-			registrarFarmaciaMenu(lector)
+			registrarFarmaciaMenu(lector, repositorio)
 
 		case 2:
-			mostrarFarmacias()
+			mostrarFarmacias(repositorio)
 
 		case 3:
-			modificarFarmaciaMenu(lector)
+			modificarFarmaciaMenu(lector, repositorio)
 
 		case 4:
-			cambiarEstadoFarmacia(lector, false)
+			cambiarEstadoFarmacia(lector, repositorio, false)
 
 		case 5:
-			cambiarEstadoFarmacia(lector, true)
+			cambiarEstadoFarmacia(lector, repositorio, true)
 
 		case 0:
 			fmt.Println("Regresando al menu principal...")
@@ -60,7 +61,7 @@ func MenuFarmacias(lector *bufio.Scanner) {
 }
 
 // registrarFarmaciaMenu solicita los datos y registra una farmacia.
-func registrarFarmaciaMenu(lector *bufio.Scanner) {
+func registrarFarmaciaMenu(lector *bufio.Scanner, repositorio *RepositorioFarmacias) {
 
 	fmt.Println("\n========== REGISTRAR FARMACIA ==========")
 
@@ -82,7 +83,7 @@ func registrarFarmaciaMenu(lector *bufio.Scanner) {
 	}
 	ciudad := strings.TrimSpace(lector.Text())
 
-	farmacia, err := RegistrarFarmacia(nombre, direccion, ciudad)
+	farmacia, err := repositorio.Registrar(nombre, direccion, ciudad)
 
 	if err != nil {
 		fmt.Println("Error al registrar la farmacia:", err)
@@ -94,11 +95,11 @@ func registrarFarmaciaMenu(lector *bufio.Scanner) {
 }
 
 // mostrarFarmacias presenta todas las farmacias registradas.
-func mostrarFarmacias() {
+func mostrarFarmacias(repositorio *RepositorioFarmacias) {
 
 	fmt.Println("\n========== FARMACIAS REGISTRADAS ==========")
 
-	lista := ListarFarmacias()
+	lista := repositorio.Listar()
 
 	if len(lista) == 0 {
 		fmt.Println("No existen farmacias registradas.")
@@ -125,7 +126,7 @@ func mostrarFarmacias() {
 }
 
 // modificarFarmaciaMenu permite actualizar los datos de una farmacia.
-func modificarFarmaciaMenu(lector *bufio.Scanner) {
+func modificarFarmaciaMenu(lector *bufio.Scanner, repositorio *RepositorioFarmacias) {
 
 	fmt.Println("\n========== MODIFICAR FARMACIA ==========")
 
@@ -134,7 +135,7 @@ func modificarFarmaciaMenu(lector *bufio.Scanner) {
 		return
 	}
 
-	farmacia, err := ObtenerFarmacia(id)
+	farmacia, err := repositorio.Obtener(id)
 
 	if err != nil {
 		fmt.Println("Error:", err)
@@ -198,14 +199,14 @@ func modificarFarmaciaMenu(lector *bufio.Scanner) {
 }
 
 // cambiarEstadoFarmacia permite desactivar o reactivar una farmacia.
-func cambiarEstadoFarmacia(lector *bufio.Scanner, reactivar bool) {
+func cambiarEstadoFarmacia(lector *bufio.Scanner, repositorio *RepositorioFarmacias, reactivar bool) {
 
 	id, correcto := solicitarIDFarmacia(lector)
 	if !correcto {
 		return
 	}
 
-	farmacia, err := ObtenerFarmacia(id)
+	farmacia, err := repositorio.Obtener(id)
 
 	if err != nil {
 		fmt.Println("Error:", err)

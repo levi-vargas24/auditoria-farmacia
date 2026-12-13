@@ -4,10 +4,15 @@ import (
 	"bufio"
 	"fmt"
 	"strings"
+
+	"auditoria-farmacia/resultados"
 )
 
 // MenuReportes permite al administrador consultar los reportes del sistema.
-func MenuReportes(lector *bufio.Scanner) {
+func MenuReportes(
+	lector *bufio.Scanner,
+	repositorio *resultados.RepositorioResultados,
+) {
 	for {
 		fmt.Println("\n========== MODULO DE REPORTES ==========")
 		fmt.Println("1. Resumen general")
@@ -23,10 +28,10 @@ func MenuReportes(lector *bufio.Scanner) {
 
 		switch opcion {
 		case "1":
-			mostrarResumenGeneral()
+			mostrarResumenGeneral(repositorio)
 
 		case "2":
-			mostrarResultadosAuditorias()
+			mostrarResultadosAuditorias(repositorio)
 
 		case "0":
 			return
@@ -38,8 +43,10 @@ func MenuReportes(lector *bufio.Scanner) {
 }
 
 // mostrarResumenGeneral presenta los indicadores generales del sistema.
-func mostrarResumenGeneral() {
-	estadisticas := GenerarEstadisticas()
+func mostrarResumenGeneral(
+	repositorio *resultados.RepositorioResultados,
+) {
+	estadisticas := GenerarEstadisticas(repositorio)
 
 	fmt.Println("\n========== RESUMEN GENERAL ==========")
 	fmt.Printf("Total de auditorias: %d\n", estadisticas.TotalAuditorias())
@@ -49,8 +56,10 @@ func mostrarResumenGeneral() {
 }
 
 // mostrarResultadosAuditorias presenta los resultados de los productos evaluados.
-func mostrarResultadosAuditorias() {
-	estadisticas := GenerarEstadisticas()
+func mostrarResultadosAuditorias(
+	repositorio *resultados.RepositorioResultados,
+) {
+	estadisticas := GenerarEstadisticas(repositorio)
 
 	fmt.Println("\n========== RESULTADOS DE AUDITORIAS ==========")
 	fmt.Printf("Productos evaluados: %d\n", estadisticas.TotalProductos())

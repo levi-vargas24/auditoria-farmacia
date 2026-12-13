@@ -1,13 +1,14 @@
 package main
 
 import (
-	"bufio"   //nos permite recibir información desde el teclado
-	"fmt"     //mostrar mensajes y resuktados en pantalla
-	"os"      //nos permite leer la informacion ingresada
-	"strconv" //conversor de datos para interpretar las opciones del menú como numeros
-	"strings" //manipulacion de textos que nos permite que se escriba accidentalmente espacios al inicio y final
+	"bufio"
+	"fmt"
+	"log"
+	"os"
+	"strconv"
+	"strings"
 
-	// y provoquen problemas
+	"auditoria-farmacia/api"
 	"auditoria-farmacia/asignaciones"
 	"auditoria-farmacia/auditoria"
 	"auditoria-farmacia/catalogo"
@@ -18,11 +19,43 @@ import (
 )
 
 // Funcion principal del sistema.
-// Primero solicita las credenciales y despues dirige al usuario segun su rol.
-
+// Crea los repositorios compartidos y dirige al usuario segun su rol.
 func main() {
 
-	cargarDatosPrueba()
+	// Creamos una unica instancia de cada repositorio.
+	repositorioUsuarios := usuarios.NuevoRepositorioUsuarios()
+	repositorioFarmacias := farmacias.NuevoRepositorioFarmacias()
+	repositorioCatalogo := catalogo.NuevoRepositorioCatalogo()
+	repositorioResultados := resultados.NuevoRepositorioResultados()
+
+	// El repositorio de asignaciones necesita acceder a farmacias y catalogo.
+	repositorioAsignaciones := asignaciones.NuevoRepositorioAsignaciones(
+		repositorioFarmacias,
+		repositorioCatalogo,
+	)
+
+	// Cargamos los datos iniciales para las pruebas.
+	// Cargamos los datos iniciales para las pruebas.
+	cargarDatosPrueba(repositorioFarmacias, repositorioCatalogo)
+
+	// Creamos el servidor web utilizando los mismos repositorios.
+	servidor := api.NuevoServidor(
+		repositorioUsuarios,
+		repositorioFarmacias,
+		repositorioCatalogo,
+		repositorioAsignaciones,
+		repositorioResultados,
+	)
+
+	// Iniciamos el servidor HTTP en una goroutine.
+	// Esto permite utilizar la API y la consola simultaneamente.
+	go func() {
+		fmt.Println("\nServidor web iniciado en http://localhost:8080")
+
+		if err := servidor.Iniciar(":8080"); err != nil {
+			log.Println("Error al iniciar el servidor web:", err)
+		}
+	}()
 
 	lector := bufio.NewScanner(os.Stdin)
 
@@ -42,7 +75,14 @@ func main() {
 
 		switch opcion {
 		case 1:
-			iniciarSesion(lector)
+			iniciarSesion(
+				lector,
+				repositorioUsuarios,
+				repositorioFarmacias,
+				repositorioCatalogo,
+				repositorioAsignaciones,
+				repositorioResultados,
+			)
 
 		case 0:
 			fmt.Println("\nGracias por utilizar el sistema.")
@@ -55,7 +95,16 @@ func main() {
 	}
 }
 
-func iniciarSesion(lector *bufio.Scanner) {
+// iniciarSesion valida las credenciales y dirige al usuario segun su rol.
+func iniciarSesion(
+	lector *bufio.Scanner,
+	repositorioUsuarios *usuarios.RepositorioUsuarios,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioCatalogo *catalogo.RepositorioCatalogo,
+	repositorioAsignaciones *asignaciones.RepositorioAsignaciones,
+	repositorioResultados *resultados.RepositorioResultados,
+) {
+
 	fmt.Println("\n========== INICIO DE SESION ==========")
 
 	fmt.Print("Usuario: ")
@@ -70,7 +119,8 @@ func iniciarSesion(lector *bufio.Scanner) {
 	}
 	password := lector.Text()
 
-	usuario, err := usuarios.Autenticar(username, password)
+	// Autenticamos mediante el repositorio de usuarios.
+	usuario, err := repositorioUsuarios.Autenticar(username, password)
 
 	if err != nil {
 		fmt.Println("\nError de inicio de sesion:", err)
@@ -94,20 +144,31 @@ func iniciarSesion(lector *bufio.Scanner) {
 	// Dirigimos al usuario segun su rol.
 	switch perfil.Rol() {
 	case "Administrador":
-		menuAdministrador(lector)
+		menuAdministrador(
+			lector,
+			repositorioUsuarios,
+			repositorioFarmacias,
+			repositorioCatalogo,
+			repositorioAsignaciones,
+			repositorioResultados,
+		)
 
 	case "Auditor":
-		menuAuditor(lector, usuario.Nombre())
+		menuAuditor(
+			lector,
+			usuario.Nombre(),
+			repositorioFarmacias,
+			repositorioCatalogo,
+			repositorioAsignaciones,
+			repositorioResultados,
+		)
 
 	default:
 		fmt.Println("El usuario no tiene un rol valido.")
 	}
-
 }
 
-// mostrarPermisos recibe cualquier estructura que implemente
-// la interfaz Perfil.
-// Esto permite utilizar el polimorfismo en nuestro sistema.
+// mostrarPermisos utiliza la interfaz Perfil para mostrar los permisos.
 func mostrarPermisos(perfil usuarios.Perfil) {
 
 	fmt.Println("\n========== PERMISOS DEL USUARIO ==========")
@@ -119,13 +180,15 @@ func mostrarPermisos(perfil usuarios.Perfil) {
 	fmt.Println("==========================================")
 }
 
-// Lee una opcion de la consola y la convierte a numero entero.
+// leerOpcion lee una opcion de la consola y la convierte a entero.
 func leerOpcion(lector *bufio.Scanner) int {
+
 	if !lector.Scan() {
 		return 0
 	}
 
 	opcion, err := strconv.Atoi(strings.TrimSpace(lector.Text()))
+
 	if err != nil {
 		return -1
 	}
@@ -134,7 +197,15 @@ func leerOpcion(lector *bufio.Scanner) int {
 }
 
 // Menu del administrador.
-func menuAdministrador(lector *bufio.Scanner) {
+func menuAdministrador(
+	lector *bufio.Scanner,
+	repositorioUsuarios *usuarios.RepositorioUsuarios,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioCatalogo *catalogo.RepositorioCatalogo,
+	repositorioAsignaciones *asignaciones.RepositorioAsignaciones,
+	repositorioResultados *resultados.RepositorioResultados,
+) {
+
 	for {
 		fmt.Println("\n========== MENU ADMINISTRADOR ==========")
 		fmt.Println("1. Gestion de usuarios")
@@ -151,20 +222,32 @@ func menuAdministrador(lector *bufio.Scanner) {
 
 		switch opcion {
 		case 1:
-			usuarios.MenuUsuarios(lector)
+			usuarios.MenuUsuarios(lector, repositorioUsuarios)
+
 		case 2:
-			farmacias.MenuFarmacias(lector)
+			farmacias.MenuFarmacias(lector, repositorioFarmacias)
+
 		case 3:
-			catalogo.MenuCatalogo(lector)
+			catalogo.MenuCatalogo(lector, repositorioCatalogo)
+
 		case 4:
-			asignaciones.MenuAsignaciones(lector)
+			asignaciones.MenuAsignaciones(
+				lector,
+				repositorioAsignaciones,
+				repositorioFarmacias,
+				repositorioCatalogo,
+			)
+
 		case 5:
-			resultados.MenuHistorial(lector)
+			resultados.MenuHistorial(lector, repositorioResultados)
+
 		case 6:
-			reportes.MenuReportes(lector)
+			reportes.MenuReportes(lector, repositorioResultados)
+
 		case 0:
 			fmt.Println("Cerrando sesion...")
 			return
+
 		default:
 			fmt.Println("Opcion no valida.")
 		}
@@ -172,7 +255,15 @@ func menuAdministrador(lector *bufio.Scanner) {
 }
 
 // Menu del auditor.
-func menuAuditor(lector *bufio.Scanner, nombreAuditor string) {
+func menuAuditor(
+	lector *bufio.Scanner,
+	nombreAuditor string,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioCatalogo *catalogo.RepositorioCatalogo,
+	repositorioAsignaciones *asignaciones.RepositorioAsignaciones,
+	repositorioResultados *resultados.RepositorioResultados,
+) {
+
 	for {
 		fmt.Println("\n========== MENU AUDITOR ==========")
 		fmt.Println("1. Realizar auditoria")
@@ -185,12 +276,22 @@ func menuAuditor(lector *bufio.Scanner, nombreAuditor string) {
 
 		switch opcion {
 		case 1:
-			auditoria.MenuAuditoria(lector, nombreAuditor)
+			auditoria.MenuAuditoria(
+				lector,
+				nombreAuditor,
+				repositorioFarmacias,
+				repositorioCatalogo,
+				repositorioAsignaciones,
+				repositorioResultados,
+			)
+
 		case 2:
-			catalogo.MenuConsultaCatalogo(lector)
+			catalogo.MenuConsultaCatalogo(lector, repositorioCatalogo)
+
 		case 0:
 			fmt.Println("Cerrando sesion...")
 			return
+
 		default:
 			fmt.Println("Opcion no valida.")
 		}
@@ -199,7 +300,10 @@ func menuAuditor(lector *bufio.Scanner, nombreAuditor string) {
 
 // cargarDatosPrueba registra farmacias y productos
 // para facilitar las pruebas del sistema.
-func cargarDatosPrueba() {
+func cargarDatosPrueba(
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioCatalogo *catalogo.RepositorioCatalogo,
+) {
 
 	fmt.Println("Cargando datos de prueba...")
 
@@ -213,14 +317,15 @@ func cargarDatosPrueba() {
 		ciudad    string
 	}{
 		{"Farmacia Central", "Av. Amazonas y Naciones Unidas", "Quito"},
-		{"Farmacia Salud", "Av. 10 de Agosto y Colón", "Quito"},
-		{"Farmacia Vida", "Av. Maldonado y Ajaví", "Quito"},
-		{"Farmacia Bienestar", "Av. República y Diego de Almagro", "Quito"},
+		{"Farmacia Salud", "Av. 10 de Agosto y Colon", "Quito"},
+		{"Farmacia Vida", "Av. Maldonado y Ajavi", "Quito"},
+		{"Farmacia Bienestar", "Av. Republica y Diego de Almagro", "Quito"},
 		{"Farmacia Popular", "Av. Mariscal Sucre y La Magdalena", "Quito"},
 	}
 
 	for _, farmacia := range farmaciasPrueba {
-		_, err := farmacias.RegistrarFarmacia(
+
+		_, err := repositorioFarmacias.Registrar(
 			farmacia.nombre,
 			farmacia.direccion,
 			farmacia.ciudad,
@@ -249,7 +354,8 @@ func cargarDatosPrueba() {
 	}
 
 	for _, producto := range productosPrueba {
-		_, err := catalogo.RegistrarProducto(
+
+		_, err := repositorioCatalogo.Registrar(
 			producto.codigo,
 			producto.nombre,
 			producto.categoria,
@@ -265,12 +371,14 @@ func cargarDatosPrueba() {
 	// DESACTIVAR PRODUCTOS DE PRUEBA
 	// ==============================
 
-	productoInactivo1, err := catalogo.ObtenerProducto("MED004")
+	productoInactivo1, err := repositorioCatalogo.Obtener("MED004")
+
 	if err == nil {
 		productoInactivo1.Desactivar()
 	}
 
-	productoInactivo2, err := catalogo.ObtenerProducto("MED005")
+	productoInactivo2, err := repositorioCatalogo.Obtener("MED005")
+
 	if err == nil {
 		productoInactivo2.Desactivar()
 	}
