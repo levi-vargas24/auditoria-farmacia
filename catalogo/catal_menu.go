@@ -7,9 +7,8 @@ import (
 	"strings"
 )
 
-// MenuCatalogo controla la interaccion por consola
-// del modulo de gestion de productos.
-func MenuCatalogo(lector *bufio.Scanner) {
+// MenuCatalogo controla la gestion de productos.
+func MenuCatalogo(lector *bufio.Scanner, repositorio *RepositorioCatalogo) {
 
 	for {
 		fmt.Println("\n========== CATALOGO DE PRODUCTOS ==========")
@@ -36,22 +35,22 @@ func MenuCatalogo(lector *bufio.Scanner) {
 
 		switch opcion {
 		case 1:
-			registrarProductoMenu(lector)
+			registrarProductoMenu(lector, repositorio)
 
 		case 2:
-			mostrarProductos()
+			mostrarProductos(repositorio)
 
 		case 3:
-			buscarProductoMenu(lector)
+			buscarProductoMenu(lector, repositorio)
 
 		case 4:
-			modificarProductoMenu(lector)
+			modificarProductoMenu(lector, repositorio)
 
 		case 5:
-			cambiarEstadoProducto(lector, false)
+			cambiarEstadoProducto(lector, repositorio, false)
 
 		case 6:
-			cambiarEstadoProducto(lector, true)
+			cambiarEstadoProducto(lector, repositorio, true)
 
 		case 0:
 			fmt.Println("Regresando al menu principal...")
@@ -64,7 +63,7 @@ func MenuCatalogo(lector *bufio.Scanner) {
 }
 
 // registrarProductoMenu solicita los datos y registra un producto.
-func registrarProductoMenu(lector *bufio.Scanner) {
+func registrarProductoMenu(lector *bufio.Scanner, repositorio *RepositorioCatalogo) {
 
 	fmt.Println("\n========== REGISTRAR PRODUCTO ==========")
 
@@ -98,7 +97,7 @@ func registrarProductoMenu(lector *bufio.Scanner) {
 		return
 	}
 
-	producto, err := RegistrarProducto(codigo, nombre, categoria, precio)
+	producto, err := repositorio.Registrar(codigo, nombre, categoria, precio)
 
 	if err != nil {
 		fmt.Println("Error al registrar el producto:", err)
@@ -111,11 +110,11 @@ func registrarProductoMenu(lector *bufio.Scanner) {
 }
 
 // mostrarProductos presenta todos los productos registrados.
-func mostrarProductos() {
+func mostrarProductos(repositorio *RepositorioCatalogo) {
 
 	fmt.Println("\n========== PRODUCTOS REGISTRADOS ==========")
 
-	lista := ListarProductos()
+	lista := repositorio.Listar()
 
 	if len(lista) == 0 {
 		fmt.Println("No existen productos registrados.")
@@ -143,7 +142,7 @@ func mostrarProductos() {
 }
 
 // buscarProductoMenu consulta un producto mediante su codigo.
-func buscarProductoMenu(lector *bufio.Scanner) {
+func buscarProductoMenu(lector *bufio.Scanner, repositorio *RepositorioCatalogo) {
 
 	fmt.Println("\n========== BUSCAR PRODUCTO ==========")
 
@@ -154,7 +153,7 @@ func buscarProductoMenu(lector *bufio.Scanner) {
 
 	codigo := strings.TrimSpace(lector.Text())
 
-	producto, err := ObtenerProducto(codigo)
+	producto, err := repositorio.Obtener(codigo)
 
 	if err != nil {
 		fmt.Println("Error:", err)
@@ -184,12 +183,11 @@ func mostrarDetalleProducto(producto *Producto) {
 }
 
 // modificarProductoMenu permite actualizar los datos de un producto.
-// El codigo se conserva porque funciona como identificador unico.
-func modificarProductoMenu(lector *bufio.Scanner) {
+func modificarProductoMenu(lector *bufio.Scanner, repositorio *RepositorioCatalogo) {
 
 	fmt.Println("\n========== MODIFICAR PRODUCTO ==========")
 
-	producto, correcto := solicitarProducto(lector)
+	producto, correcto := solicitarProducto(lector, repositorio)
 	if !correcto {
 		return
 	}
@@ -221,7 +219,7 @@ func modificarProductoMenu(lector *bufio.Scanner) {
 		return
 	}
 
-	// Validamos el nuevo precio antes de modificar cualquier dato.
+	// Validamos el nuevo precio antes de modificar los datos.
 	var nuevoPrecio float64
 
 	if precioTexto != "" {
@@ -259,9 +257,13 @@ func modificarProductoMenu(lector *bufio.Scanner) {
 }
 
 // cambiarEstadoProducto permite desactivar o reactivar un producto.
-func cambiarEstadoProducto(lector *bufio.Scanner, reactivar bool) {
+func cambiarEstadoProducto(
+	lector *bufio.Scanner,
+	repositorio *RepositorioCatalogo,
+	reactivar bool,
+) {
 
-	producto, correcto := solicitarProducto(lector)
+	producto, correcto := solicitarProducto(lector, repositorio)
 	if !correcto {
 		return
 	}
@@ -286,8 +288,11 @@ func cambiarEstadoProducto(lector *bufio.Scanner, reactivar bool) {
 	}
 }
 
-// solicitarProducto busca un producto mediante el codigo ingresado.
-func solicitarProducto(lector *bufio.Scanner) (*Producto, bool) {
+// solicitarProducto busca un producto mediante su codigo.
+func solicitarProducto(
+	lector *bufio.Scanner,
+	repositorio *RepositorioCatalogo,
+) (*Producto, bool) {
 
 	fmt.Print("Ingrese el codigo del producto: ")
 
@@ -297,7 +302,7 @@ func solicitarProducto(lector *bufio.Scanner) (*Producto, bool) {
 
 	codigo := strings.TrimSpace(lector.Text())
 
-	producto, err := ObtenerProducto(codigo)
+	producto, err := repositorio.Obtener(codigo)
 
 	if err != nil {
 		fmt.Println("Error:", err)
@@ -309,7 +314,7 @@ func solicitarProducto(lector *bufio.Scanner) (*Producto, bool) {
 
 // MenuConsultaCatalogo permite al auditor consultar productos
 // sin acceder a las operaciones de administracion.
-func MenuConsultaCatalogo(lector *bufio.Scanner) {
+func MenuConsultaCatalogo(lector *bufio.Scanner, repositorio *RepositorioCatalogo) {
 
 	for {
 		fmt.Println("\n========== CONSULTA DE CATALOGO ==========")
@@ -332,10 +337,10 @@ func MenuConsultaCatalogo(lector *bufio.Scanner) {
 
 		switch opcion {
 		case 1:
-			mostrarProductos()
+			mostrarProductos(repositorio)
 
 		case 2:
-			buscarProductoMenu(lector)
+			buscarProductoMenu(lector, repositorio)
 
 		case 0:
 			return

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -59,14 +60,24 @@ type Auditoria struct {
 	detalles       []DetalleResultado
 }
 
-// Mapa que almacena el historial de auditorias.
-// La clave es el ID de la auditoria.
-var auditoriasRegistradas = make(map[int]*Auditoria)
+// RepositorioResultados almacena el historial de auditorias.
+// Utiliza un mutex para proteger el acceso concurrente.
+type RepositorioResultados struct {
+	mu          sync.RWMutex
+	auditorias  map[int]*Auditoria
+	siguienteID int
+}
 
-var siguienteID = 1
+// NuevoRepositorioResultados crea un repositorio vacio.
+func NuevoRepositorioResultados() *RepositorioResultados {
+	return &RepositorioResultados{
+		auditorias:  make(map[int]*Auditoria),
+		siguienteID: 1,
+	}
+}
 
 // RegistrarAuditoria almacena una auditoria completa.
-func RegistrarAuditoria(
+func (r *RepositorioResultados) RegistrarAuditoria(
 	idFarmacia int,
 	nombreFarmacia string,
 	nombreAuditor string,
@@ -92,14 +103,17 @@ func RegistrarAuditoria(
 		return nil, errors.New("la auditoria debe contener al menos un producto")
 	}
 
-	// Copiamos los detalles para conservar los datos
-	// de esta auditoria sin depender del slice original.
+	// Copiamos los detalles para conservar los datos originales.
 	detallesGuardados := make([]DetalleResultado, len(detalles))
 	copy(detallesGuardados, detalles)
 
+	// Protegemos la creacion y almacenamiento del registro.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	// Creamos el registro de auditoria.
 	nuevaAuditoria := &Auditoria{
-		id:             siguienteID,
+		id:             r.siguienteID,
 		idFarmacia:     idFarmacia,
 		nombreFarmacia: nombreFarmacia,
 		nombreAuditor:  nombreAuditor,
@@ -108,17 +122,20 @@ func RegistrarAuditoria(
 	}
 
 	// Guardamos la auditoria en el mapa.
-	auditoriasRegistradas[siguienteID] = nuevaAuditoria
+	r.auditorias[r.siguienteID] = nuevaAuditoria
 
-	siguienteID++
+	r.siguienteID++
 
 	return nuevaAuditoria, nil
 }
 
 // ObtenerAuditoria busca una auditoria por su ID.
-func ObtenerAuditoria(id int) (*Auditoria, error) {
+func (r *RepositorioResultados) ObtenerAuditoria(id int) (*Auditoria, error) {
 
-	auditoria, existe := auditoriasRegistradas[id]
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	auditoria, existe := r.auditorias[id]
 
 	if !existe {
 		return nil, errors.New("no existe una auditoria con ese ID")
@@ -128,11 +145,14 @@ func ObtenerAuditoria(id int) (*Auditoria, error) {
 }
 
 // ListarAuditorias devuelve todas las auditorias registradas.
-func ListarAuditorias() []*Auditoria {
+func (r *RepositorioResultados) ListarAuditorias() []*Auditoria {
 
-	lista := make([]*Auditoria, 0, len(auditoriasRegistradas))
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 
-	for _, auditoria := range auditoriasRegistradas {
+	lista := make([]*Auditoria, 0, len(r.auditorias))
+
+	for _, auditoria := range r.auditorias {
 		lista = append(lista, auditoria)
 	}
 

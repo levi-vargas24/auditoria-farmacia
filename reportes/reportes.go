@@ -16,8 +16,11 @@ type Estadisticas struct {
 
 // GenerarEstadisticas obtiene los registros de auditoria
 // y calcula los indicadores generales del sistema.
-func GenerarEstadisticas() Estadisticas {
-	auditorias := resultados.ListarAuditorias()
+func GenerarEstadisticas(
+	repositorio *resultados.RepositorioResultados,
+) Estadisticas {
+
+	auditorias := repositorio.ListarAuditorias()
 
 	// Los mapas permiten contar farmacias y auditores unicos.
 	farmaciasUnicas := make(map[int]struct{})

@@ -6,12 +6,21 @@ import (
 	"strconv"
 	"strings"
 
+	"auditoria-farmacia/asignaciones"
+	"auditoria-farmacia/catalogo"
 	"auditoria-farmacia/farmacias"
 	"auditoria-farmacia/resultados"
 )
 
 // MenuAuditoria presenta las opciones del modulo de auditoria.
-func MenuAuditoria(lector *bufio.Scanner, nombreAuditor string) {
+func MenuAuditoria(
+	lector *bufio.Scanner,
+	nombreAuditor string,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioCatalogo *catalogo.RepositorioCatalogo,
+	repositorioAsignaciones *asignaciones.RepositorioAsignaciones,
+	repositorioResultados *resultados.RepositorioResultados,
+) {
 
 	for {
 		fmt.Println("\n========== MODULO DE AUDITORIA ==========")
@@ -33,7 +42,13 @@ func MenuAuditoria(lector *bufio.Scanner, nombreAuditor string) {
 
 		switch opcion {
 		case 1:
-			realizarAuditoriaMenu(lector, nombreAuditor)
+			realizarAuditoriaMenu(
+				lector,
+				nombreAuditor,
+				repositorioFarmacias,
+				repositorioAsignaciones,
+				repositorioResultados,
+			)
 
 		case 0:
 			fmt.Println("Regresando al menu principal...")
@@ -46,12 +61,18 @@ func MenuAuditoria(lector *bufio.Scanner, nombreAuditor string) {
 }
 
 // realizarAuditoriaMenu controla el proceso de auditoria por consola.
-func realizarAuditoriaMenu(lector *bufio.Scanner, nombreAuditor string) {
+func realizarAuditoriaMenu(
+	lector *bufio.Scanner,
+	nombreAuditor string,
+	repositorioFarmacias *farmacias.RepositorioFarmacias,
+	repositorioAsignaciones *asignaciones.RepositorioAsignaciones,
+	repositorioResultados *resultados.RepositorioResultados,
+) {
 
 	fmt.Println("\n========== NUEVA AUDITORIA ==========")
 
 	// Mostramos las farmacias registradas.
-	lista := farmacias.ListarFarmacias()
+	lista := repositorioFarmacias.Listar()
 
 	if len(lista) == 0 {
 		fmt.Println("No existen farmacias registradas.")
@@ -90,7 +111,11 @@ func realizarAuditoriaMenu(lector *bufio.Scanner, nombreAuditor string) {
 	}
 
 	// Obtenemos los productos activos que deben evaluarse.
-	productos, err := ObtenerProductosEvaluables(idFarmacia)
+	productos, err := ObtenerProductosEvaluables(
+		idFarmacia,
+		repositorioFarmacias,
+		repositorioAsignaciones,
+	)
 
 	if err != nil {
 		fmt.Println("No se puede realizar la auditoria:", err)
@@ -146,6 +171,9 @@ func realizarAuditoriaMenu(lector *bufio.Scanner, nombreAuditor string) {
 		idFarmacia,
 		nombreAuditor,
 		respuestas,
+		repositorioFarmacias,
+		repositorioAsignaciones,
+		repositorioResultados,
 	)
 
 	if err != nil {

@@ -4,11 +4,13 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"sync"
 )
 
-// Farmacia representa un establecimiento registrado en el sistema.
+// Farmacia representa un establecimiento registrado.
 // Sus campos privados protegen la informacion de modificaciones directas.
 type Farmacia struct {
+	mu        sync.RWMutex
 	id        int
 	nombre    string
 	direccion string
@@ -16,17 +18,25 @@ type Farmacia struct {
 	activa    bool
 }
 
-// Mapa que almacena las farmacias utilizando su ID como clave.
-// Se utilizan punteros para poder modificar los registros originales.
-var farmaciasRegistradas = make(map[int]*Farmacia)
+// RepositorioFarmacias administra las farmacias registradas.
+// El mutex protege el mapa y el contador de identificadores.
+type RepositorioFarmacias struct {
+	mu          sync.RWMutex
+	registros   map[int]*Farmacia
+	siguienteID int
+}
 
-// Contador para generar identificadores unicos.
-var siguienteID = 1
+// NuevoRepositorioFarmacias crea un repositorio vacio.
+func NuevoRepositorioFarmacias() *RepositorioFarmacias {
+	return &RepositorioFarmacias{
+		registros:   make(map[int]*Farmacia),
+		siguienteID: 1,
+	}
+}
 
 // NewFarmacia es el constructor de una farmacia.
 // Valida los datos antes de crear la estructura.
 func NewFarmacia(id int, nombre, direccion, ciudad string) (*Farmacia, error) {
-
 	nombre = strings.TrimSpace(nombre)
 	direccion = strings.TrimSpace(direccion)
 	ciudad = strings.TrimSpace(ciudad)
@@ -34,15 +44,12 @@ func NewFarmacia(id int, nombre, direccion, ciudad string) (*Farmacia, error) {
 	if id <= 0 {
 		return nil, errors.New("el identificador debe ser mayor que cero")
 	}
-
 	if nombre == "" {
 		return nil, errors.New("el nombre de la farmacia es obligatorio")
 	}
-
 	if direccion == "" {
 		return nil, errors.New("la direccion de la farmacia es obligatoria")
 	}
-
 	if ciudad == "" {
 		return nil, errors.New("la ciudad de la farmacia es obligatoria")
 	}
@@ -56,25 +63,28 @@ func NewFarmacia(id int, nombre, direccion, ciudad string) (*Farmacia, error) {
 	}, nil
 }
 
-// RegistrarFarmacia crea una farmacia y la almacena en el mapa.
-func RegistrarFarmacia(nombre, direccion, ciudad string) (*Farmacia, error) {
+// Registrar crea una farmacia y la almacena en el repositorio.
+func (r *RepositorioFarmacias) Registrar(nombre, direccion, ciudad string) (*Farmacia, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	farmacia, err := NewFarmacia(siguienteID, nombre, direccion, ciudad)
+	farmacia, err := NewFarmacia(r.siguienteID, nombre, direccion, ciudad)
 	if err != nil {
 		return nil, err
 	}
 
-	farmaciasRegistradas[siguienteID] = farmacia
-	siguienteID++
+	r.registros[r.siguienteID] = farmacia
+	r.siguienteID++
 
 	return farmacia, nil
 }
 
-// ObtenerFarmacia busca una farmacia mediante su identificador.
-func ObtenerFarmacia(id int) (*Farmacia, error) {
+// Obtener busca una farmacia mediante su identificador.
+func (r *RepositorioFarmacias) Obtener(id int) (*Farmacia, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 
-	farmacia, existe := farmaciasRegistradas[id]
-
+	farmacia, existe := r.registros[id]
 	if !existe {
 		return nil, errors.New("no existe una farmacia con ese identificador")
 	}
@@ -82,17 +92,17 @@ func ObtenerFarmacia(id int) (*Farmacia, error) {
 	return farmacia, nil
 }
 
-// ListarFarmacias devuelve las farmacias registradas en un slice.
-// Se ordenan por ID para presentar los resultados de forma organizada.
-func ListarFarmacias() []*Farmacia {
+// Listar devuelve las farmacias registradas ordenadas por ID.
+func (r *RepositorioFarmacias) Listar() []*Farmacia {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 
-	lista := make([]*Farmacia, 0, len(farmaciasRegistradas))
+	lista := make([]*Farmacia, 0, len(r.registros))
 
-	for _, farmacia := range farmaciasRegistradas {
+	for _, farmacia := range r.registros {
 		lista = append(lista, farmacia)
 	}
 
-	// Ordenamos el slice por identificador.
 	sort.Slice(lista, func(i, j int) bool {
 		return lista[i].ID() < lista[j].ID()
 	})
@@ -102,12 +112,14 @@ func ListarFarmacias() []*Farmacia {
 
 // SetNombre modifica el nombre despues de validar el nuevo valor.
 func (f *Farmacia) SetNombre(nombre string) error {
-
 	nombre = strings.TrimSpace(nombre)
 
 	if nombre == "" {
 		return errors.New("el nombre no puede estar vacio")
 	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
 
 	f.nombre = nombre
 	return nil
@@ -115,12 +127,14 @@ func (f *Farmacia) SetNombre(nombre string) error {
 
 // SetDireccion modifica la direccion de la farmacia.
 func (f *Farmacia) SetDireccion(direccion string) error {
-
 	direccion = strings.TrimSpace(direccion)
 
 	if direccion == "" {
 		return errors.New("la direccion no puede estar vacia")
 	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
 
 	f.direccion = direccion
 	return nil
@@ -128,46 +142,63 @@ func (f *Farmacia) SetDireccion(direccion string) error {
 
 // SetCiudad modifica la ciudad de la farmacia.
 func (f *Farmacia) SetCiudad(ciudad string) error {
-
 	ciudad = strings.TrimSpace(ciudad)
 
 	if ciudad == "" {
 		return errors.New("la ciudad no puede estar vacia")
 	}
 
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
 	f.ciudad = ciudad
 	return nil
 }
 
-// Desactivar cambia el estado de la farmacia sin eliminar su registro.
-// Esto permite conservar su identificador para futuras referencias.
+// Desactivar cambia el estado sin eliminar el registro.
 func (f *Farmacia) Desactivar() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
 	f.activa = false
 }
 
 // Reactivar permite habilitar nuevamente una farmacia.
 func (f *Farmacia) Reactivar() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
 	f.activa = true
 }
 
-// Metodos de consulta para acceder a los campos privados.
+// Los getters utilizan RLock porque solamente leen información.
 
 func (f *Farmacia) ID() int {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
 	return f.id
 }
 
 func (f *Farmacia) Nombre() string {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
 	return f.nombre
 }
 
 func (f *Farmacia) Direccion() string {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
 	return f.direccion
 }
 
 func (f *Farmacia) Ciudad() string {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
 	return f.ciudad
 }
 
 func (f *Farmacia) Activa() bool {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
 	return f.activa
 }

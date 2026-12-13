@@ -4,11 +4,13 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Producto representa un producto disponible en el catalogo.
 // Sus campos privados protegen la informacion de modificaciones directas.
 type Producto struct {
+	mu        sync.RWMutex
 	id        int
 	codigo    string
 	nombre    string
@@ -17,20 +19,33 @@ type Producto struct {
 	activo    bool
 }
 
-// Mapa que almacena los productos utilizando su codigo como clave.
-// Los punteros permiten modificar los registros originales.
-var productosRegistrados = make(map[string]*Producto)
+// RepositorioCatalogo administra los productos registrados.
+// El mutex protege el mapa y el contador de identificadores.
+type RepositorioCatalogo struct {
+	mu          sync.RWMutex
+	registros   map[string]*Producto
+	siguienteID int
+}
 
-// Contador para generar identificadores internos unicos.
-var siguienteID = 1
+// NuevoRepositorioCatalogo crea un repositorio vacio.
+func NuevoRepositorioCatalogo() *RepositorioCatalogo {
+	return &RepositorioCatalogo{
+		registros:   make(map[string]*Producto),
+		siguienteID: 1,
+	}
+}
 
 // NewProducto es el constructor de un producto.
 // Valida los datos antes de crear la estructura.
-func NewProducto(codigo, nombre, categoria string, precio float64) (*Producto, error) {
+func NewProducto(id int, codigo, nombre, categoria string, precio float64) (*Producto, error) {
 
 	codigo = strings.ToUpper(strings.TrimSpace(codigo))
 	nombre = strings.TrimSpace(nombre)
 	categoria = strings.TrimSpace(categoria)
+
+	if id <= 0 {
+		return nil, errors.New("el identificador debe ser mayor que cero")
+	}
 
 	if codigo == "" {
 		return nil, errors.New("el codigo del producto es obligatorio")
@@ -49,7 +64,7 @@ func NewProducto(codigo, nombre, categoria string, precio float64) (*Producto, e
 	}
 
 	return &Producto{
-		id:        siguienteID,
+		id:        id,
 		codigo:    codigo,
 		nombre:    nombre,
 		categoria: categoria,
@@ -58,33 +73,47 @@ func NewProducto(codigo, nombre, categoria string, precio float64) (*Producto, e
 	}, nil
 }
 
-// RegistrarProducto crea un producto y lo almacena en el mapa.
-// No permite registrar dos productos con el mismo codigo.
-func RegistrarProducto(codigo, nombre, categoria string, precio float64) (*Producto, error) {
+// Registrar crea un producto y lo almacena en el repositorio.
+func (r *RepositorioCatalogo) Registrar(
+	codigo, nombre, categoria string,
+	precio float64,
+) (*Producto, error) {
 
 	codigo = strings.ToUpper(strings.TrimSpace(codigo))
 
-	if _, existe := productosRegistrados[codigo]; existe {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if _, existe := r.registros[codigo]; existe {
 		return nil, errors.New("ya existe un producto con ese codigo")
 	}
 
-	producto, err := NewProducto(codigo, nombre, categoria, precio)
+	producto, err := NewProducto(
+		r.siguienteID,
+		codigo,
+		nombre,
+		categoria,
+		precio,
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	productosRegistrados[codigo] = producto
-	siguienteID++
+	r.registros[codigo] = producto
+	r.siguienteID++
 
 	return producto, nil
 }
 
-// ObtenerProducto busca un producto mediante su codigo unico.
-func ObtenerProducto(codigo string) (*Producto, error) {
+// Obtener busca un producto mediante su codigo unico.
+func (r *RepositorioCatalogo) Obtener(codigo string) (*Producto, error) {
 
 	codigo = strings.ToUpper(strings.TrimSpace(codigo))
 
-	producto, existe := productosRegistrados[codigo]
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	producto, existe := r.registros[codigo]
 
 	if !existe {
 		return nil, errors.New("no existe un producto con ese codigo")
@@ -93,13 +122,15 @@ func ObtenerProducto(codigo string) (*Producto, error) {
 	return producto, nil
 }
 
-// ListarProductos devuelve los productos registrados en un slice.
-// Se ordenan por ID para presentar los resultados de forma organizada.
-func ListarProductos() []*Producto {
+// Listar devuelve los productos registrados ordenados por ID.
+func (r *RepositorioCatalogo) Listar() []*Producto {
 
-	lista := make([]*Producto, 0, len(productosRegistrados))
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 
-	for _, producto := range productosRegistrados {
+	lista := make([]*Producto, 0, len(r.registros))
+
+	for _, producto := range r.registros {
 		lista = append(lista, producto)
 	}
 
@@ -119,11 +150,14 @@ func (p *Producto) SetNombre(nombre string) error {
 		return errors.New("el nombre no puede estar vacio")
 	}
 
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
 	p.nombre = nombre
 	return nil
 }
 
-// SetCategoria modifica la categoria despues de validar el nuevo valor.
+// SetCategoria modifica la categoria despues de validarla.
 func (p *Producto) SetCategoria(categoria string) error {
 
 	categoria = strings.TrimSpace(categoria)
@@ -132,53 +166,77 @@ func (p *Producto) SetCategoria(categoria string) error {
 		return errors.New("la categoria no puede estar vacia")
 	}
 
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
 	p.categoria = categoria
 	return nil
 }
 
-// SetPrecio modifica el precio despues de validar el nuevo valor.
+// SetPrecio modifica el precio despues de validarlo.
 func (p *Producto) SetPrecio(precio float64) error {
 
 	if precio <= 0 {
 		return errors.New("el precio debe ser mayor que cero")
 	}
 
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
 	p.precio = precio
 	return nil
 }
 
-// Desactivar cambia el estado del producto sin eliminar su registro.
+// Desactivar cambia el estado sin eliminar el registro.
 func (p *Producto) Desactivar() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
 	p.activo = false
 }
 
 // Reactivar permite habilitar nuevamente un producto.
 func (p *Producto) Reactivar() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
 	p.activo = true
 }
 
-// Metodos de consulta para acceder a los campos privados.
+// Los getters utilizan RLock porque solamente leen informacion.
 
 func (p *Producto) ID() int {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return p.id
 }
 
 func (p *Producto) Codigo() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return p.codigo
 }
 
 func (p *Producto) Nombre() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return p.nombre
 }
 
 func (p *Producto) Categoria() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return p.categoria
 }
 
 func (p *Producto) Precio() float64 {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return p.precio
 }
 
 func (p *Producto) Activo() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return p.activo
 }

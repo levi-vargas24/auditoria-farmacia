@@ -7,7 +7,10 @@ import (
 )
 
 // MenuUsuarios presenta las opciones de gestion de usuarios.
-func MenuUsuarios(lector *bufio.Scanner) {
+func MenuUsuarios(
+	lector *bufio.Scanner,
+	repositorio *RepositorioUsuarios,
+) {
 
 	for {
 		fmt.Println("\n========== GESTION DE USUARIOS ==========")
@@ -27,19 +30,19 @@ func MenuUsuarios(lector *bufio.Scanner) {
 
 		switch opcion {
 		case "1":
-			registrarUsuarioMenu(lector)
+			registrarUsuarioMenu(lector, repositorio)
 
 		case "2":
-			mostrarUsuarios()
+			mostrarUsuarios(repositorio)
 
 		case "3":
-			consultarUsuarioMenu(lector)
+			consultarUsuarioMenu(lector, repositorio)
 
 		case "4":
-			modificarNombreMenu(lector)
+			modificarNombreMenu(lector, repositorio)
 
 		case "5":
-			cambiarPasswordMenu(lector)
+			cambiarPasswordMenu(lector, repositorio)
 
 		case "0":
 			return
@@ -51,7 +54,10 @@ func MenuUsuarios(lector *bufio.Scanner) {
 }
 
 // registrarUsuarioMenu solicita los datos para crear un usuario.
-func registrarUsuarioMenu(lector *bufio.Scanner) {
+func registrarUsuarioMenu(
+	lector *bufio.Scanner,
+	repositorio *RepositorioUsuarios,
+) {
 
 	fmt.Println("\n========== REGISTRAR USUARIO ==========")
 
@@ -94,7 +100,7 @@ func registrarUsuarioMenu(lector *bufio.Scanner) {
 		return
 	}
 
-	err := RegistrarUsuario(username, password, nombre, rol)
+	err := repositorio.RegistrarUsuario(username, password, nombre, rol)
 
 	if err != nil {
 		fmt.Println("Error al registrar usuario:", err)
@@ -105,9 +111,9 @@ func registrarUsuarioMenu(lector *bufio.Scanner) {
 }
 
 // mostrarUsuarios presenta los usuarios sin mostrar sus contrasenas.
-func mostrarUsuarios() {
+func mostrarUsuarios(repositorio *RepositorioUsuarios) {
 
-	lista := ListarUsuarios()
+	lista := repositorio.ListarUsuarios()
 
 	fmt.Println("\n========== USUARIOS REGISTRADOS ==========")
 
@@ -120,8 +126,11 @@ func mostrarUsuarios() {
 	fmt.Printf("\nTotal de usuarios: %d\n", len(lista))
 }
 
-// consultarUsuarioMenu busca y muestra un usuario específico.
-func consultarUsuarioMenu(lector *bufio.Scanner) {
+// consultarUsuarioMenu busca y muestra un usuario especifico.
+func consultarUsuarioMenu(
+	lector *bufio.Scanner,
+	repositorio *RepositorioUsuarios,
+) {
 
 	fmt.Print("\nIngrese el nombre de usuario: ")
 
@@ -131,7 +140,7 @@ func consultarUsuarioMenu(lector *bufio.Scanner) {
 
 	username := lector.Text()
 
-	usuario, err := ObtenerUsuario(username)
+	usuario, err := repositorio.ObtenerUsuario(username)
 
 	if err != nil {
 		fmt.Println("Error:", err)
@@ -145,7 +154,10 @@ func consultarUsuarioMenu(lector *bufio.Scanner) {
 }
 
 // modificarNombreMenu permite actualizar el nombre de un usuario.
-func modificarNombreMenu(lector *bufio.Scanner) {
+func modificarNombreMenu(
+	lector *bufio.Scanner,
+	repositorio *RepositorioUsuarios,
+) {
 
 	fmt.Print("\nIngrese el nombre de usuario: ")
 
@@ -163,7 +175,7 @@ func modificarNombreMenu(lector *bufio.Scanner) {
 
 	nuevoNombre := lector.Text()
 
-	err := ModificarNombreUsuario(username, nuevoNombre)
+	err := repositorio.ModificarNombreUsuario(username, nuevoNombre)
 
 	if err != nil {
 		fmt.Println("Error al modificar el nombre:", err)
@@ -174,7 +186,10 @@ func modificarNombreMenu(lector *bufio.Scanner) {
 }
 
 // cambiarPasswordMenu permite actualizar la contrasena.
-func cambiarPasswordMenu(lector *bufio.Scanner) {
+func cambiarPasswordMenu(
+	lector *bufio.Scanner,
+	repositorio *RepositorioUsuarios,
+) {
 
 	fmt.Print("\nIngrese el nombre de usuario: ")
 
@@ -192,7 +207,7 @@ func cambiarPasswordMenu(lector *bufio.Scanner) {
 
 	nuevaPassword := lector.Text()
 
-	err := CambiarPasswordUsuario(username, nuevaPassword)
+	err := repositorio.CambiarPasswordUsuario(username, nuevaPassword)
 
 	if err != nil {
 		fmt.Println("Error al cambiar la contrasena:", err)

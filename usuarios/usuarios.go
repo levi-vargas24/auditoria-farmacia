@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Usuario representa a una persona que puede ingresar al sistema.
@@ -47,30 +48,48 @@ func NewUsuario(username, password, nombre, rol string) (Usuario, error) {
 	}, nil
 }
 
-// Mapa temporal de usuarios registrados.
-// Se utiliza un map porque necesitamos buscar usuarios mediante su username.
-var usuariosRegistrados = map[string]Usuario{
-	"admin": {
+// RepositorioUsuarios administra los usuarios registrados.
+// El mutex protege el mapa frente a accesos simultaneos.
+type RepositorioUsuarios struct {
+	mu       sync.RWMutex
+	usuarios map[string]Usuario
+}
+
+// NuevoRepositorioUsuarios crea el repositorio
+// e incorpora los usuarios iniciales del sistema.
+func NuevoRepositorioUsuarios() *RepositorioUsuarios {
+
+	repositorio := &RepositorioUsuarios{
+		usuarios: make(map[string]Usuario),
+	}
+
+	// Usuarios iniciales para acceder al sistema.
+	repositorio.usuarios["admin"] = Usuario{
 		username: "admin",
 		password: "admin123",
 		nombre:   "Administrador General",
 		rol:      "Administrador",
-	},
-	"auditor": {
+	}
+
+	repositorio.usuarios["auditor"] = Usuario{
 		username: "auditor",
 		password: "auditor123",
 		nombre:   "Auditor de Farmacia",
 		rol:      "Auditor",
-	},
+	}
+
+	return repositorio
 }
 
 // Autenticar comprueba las credenciales del usuario.
 // Devuelve los datos del usuario o un error si el acceso no es valido.
-func Autenticar(username, password string) (Usuario, error) {
+func (r *RepositorioUsuarios) Autenticar(username, password string) (Usuario, error) {
 
 	username = strings.TrimSpace(username)
 
-	usuario, existe := usuariosRegistrados[username]
+	r.mu.RLock()
+	usuario, existe := r.usuarios[username]
+	r.mu.RUnlock()
 
 	if !existe {
 		return Usuario{}, errors.New("el usuario no existe")
@@ -178,32 +197,38 @@ func NuevoPerfil(usuario Usuario) (Perfil, error) {
 	}
 }
 
-// RegistrarUsuario incorpora un nuevo usuario al sistema.
+// RegistrarUsuario incorpora un nuevo usuario al repositorio.
 // Comprueba que el username no se encuentre registrado.
-func RegistrarUsuario(username, password, nombre, rol string) error {
-
-	username = strings.TrimSpace(username)
-
-	if _, existe := usuariosRegistrados[username]; existe {
-		return errors.New("el nombre de usuario ya esta registrado")
-	}
+func (r *RepositorioUsuarios) RegistrarUsuario(
+	username, nombre, password, rol string,
+) error {
 
 	usuario, err := NewUsuario(username, password, nombre, rol)
 	if err != nil {
 		return err
 	}
 
-	usuariosRegistrados[usuario.Username()] = usuario
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if _, existe := r.usuarios[usuario.Username()]; existe {
+		return errors.New("el nombre de usuario ya esta registrado")
+	}
+
+	r.usuarios[usuario.Username()] = usuario
 	return nil
 }
 
 // ListarUsuarios devuelve todos los usuarios registrados.
 // Se ordenan alfabeticamente por username.
-func ListarUsuarios() []Usuario {
+func (r *RepositorioUsuarios) ListarUsuarios() []Usuario {
 
-	lista := make([]Usuario, 0, len(usuariosRegistrados))
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 
-	for _, usuario := range usuariosRegistrados {
+	lista := make([]Usuario, 0, len(r.usuarios))
+
+	for _, usuario := range r.usuarios {
 		lista = append(lista, usuario)
 	}
 
@@ -215,11 +240,15 @@ func ListarUsuarios() []Usuario {
 }
 
 // ObtenerUsuario busca un usuario mediante su username.
-func ObtenerUsuario(username string) (Usuario, error) {
+func (r *RepositorioUsuarios) ObtenerUsuario(username string) (Usuario, error) {
 
 	username = strings.TrimSpace(username)
 
-	usuario, existe := usuariosRegistrados[username]
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	usuario, existe := r.usuarios[username]
+
 	if !existe {
 		return Usuario{}, errors.New("el usuario no existe")
 	}
@@ -228,36 +257,51 @@ func ObtenerUsuario(username string) (Usuario, error) {
 }
 
 // ModificarNombreUsuario actualiza el nombre de un usuario.
-// Se utiliza una copia porque el map almacena usuarios por valor.
-func ModificarNombreUsuario(username, nuevoNombre string) error {
+func (r *RepositorioUsuarios) ModificarNombreUsuario(
+	username, nuevoNombre string,
+) error {
 
-	usuario, err := ObtenerUsuario(username)
+	username = strings.TrimSpace(username)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	usuario, existe := r.usuarios[username]
+
+	if !existe {
+		return errors.New("el usuario no existe")
+	}
+
+	err := usuario.SetNombre(nuevoNombre)
 	if err != nil {
 		return err
 	}
 
-	err = usuario.SetNombre(nuevoNombre)
-	if err != nil {
-		return err
-	}
-
-	usuariosRegistrados[usuario.Username()] = usuario
+	r.usuarios[username] = usuario
 	return nil
 }
 
 // CambiarPasswordUsuario actualiza la contrasena de un usuario.
-func CambiarPasswordUsuario(username, nuevaPassword string) error {
+func (r *RepositorioUsuarios) CambiarPasswordUsuario(
+	username, nuevaPassword string,
+) error {
 
-	usuario, err := ObtenerUsuario(username)
+	username = strings.TrimSpace(username)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	usuario, existe := r.usuarios[username]
+
+	if !existe {
+		return errors.New("el usuario no existe")
+	}
+
+	err := usuario.SetPassword(nuevaPassword)
 	if err != nil {
 		return err
 	}
 
-	err = usuario.SetPassword(nuevaPassword)
-	if err != nil {
-		return err
-	}
-
-	usuariosRegistrados[usuario.Username()] = usuario
+	r.usuarios[username] = usuario
 	return nil
 }
